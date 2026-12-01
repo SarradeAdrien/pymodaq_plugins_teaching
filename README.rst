@@ -23,7 +23,7 @@ Authors
 =======
 
 * Sebastien J. Weber
-
+* Adrien
 Instruments
 ===========
 Below is the list of instruments included in this plugin
