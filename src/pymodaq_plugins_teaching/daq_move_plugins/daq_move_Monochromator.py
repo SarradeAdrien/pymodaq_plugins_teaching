@@ -1,4 +1,5 @@
-
+from pymodaq_data import Q_
+from pymodaq_gui.parameter.utils import q_from_param
 from typing import Union, List, Dict
 from pymodaq.control_modules.move_utility_classes import (DAQ_Move_base, comon_parameters_fun,
                                                           main, DataActuatorType, DataActuator)
@@ -10,61 +11,13 @@ from pymodaq_gui.parameter import Parameter
 from pymodaq_plugins_teaching.hardware.spectrometer import Spectrometer
 
 class DAQ_Move_Monochromator(DAQ_Move_base):
-    """ Instrument plugin class for an actuator.
-    
-    This object inherits all functionalities to communicate with PyMoDAQ’s DAQ_Move module through inheritance via
-    DAQ_Move_base. It makes a bridge between the DAQ_Move module and the Python wrapper of a particular instrument.
 
-    Tested with PyMoDAQ 5.3.15
-    OS: Debian 12
-    Installation instruction: Spectrometer Controller Wrapper 0.1.0
-
-    Attributes:
-    -----------
-    controller: object
-        The particular object that allow the communication with the hardware, in general a python wrapper around the
-         hardware library.
-         
-
-    needs_referencing = False  # True: the referencing takes `homing_time` and the instrument cannot answer meanwhile
-    gratings = ['G300', 'G1200']
-    reference_wavelength = 600.  # nm, position of the reference (limit) of the grating
-    homing_time = 1.5  # s, duration of the referencing
-
-    satellite_lines = False  # True: weaker lines are added at the hidden positions of `satellite_positions`
-    satellite_positions = ((470., 0.15), (590., 0.10))  # (position in nm, amplitude relative to the main line)
-    intensity_drift = False  # True: the intensity oscillates slowly with the number of measurements
-    drift_depth = 0.2  # relative amplitude of the intensity drift
-    drift_period = 37.3  # period of the intensity drift, in number of measurements
-
-    Nx = 256
-    """
-
-    is_multiaxes = True
-    _axis_names: Union[List[str], Dict[str, int]] = ['Wavelength']
-    _controller_units: Union[str, List[str]] = 'nm'
-    _epsilons: Union[float, List[float]] = 0.01
-    # _epsilons is the initial default value for the epsilon parameter allowing pymodaq to know if the controller reached
-    # the target value. It is the developer responsibility to put here a meaningful value
-
-
-    data_actuator_type = DataActuatorType.DataActuator  # keep this line: move_abs / move_rel receive a DataActuator (with
-    # units) and get_actuator_value returns one. The default of the PyMoDAQ base class is DataActuatorType.float, only
-    # kept for old plugins (a plain float in the axis unit is exchanged instead): do not remove this line, and do not
-    # use DataActuatorType.float in a new plugin.
-
-    ui_type = UiType.SIMPLE  # should precise (force if possible) what should be the ui type to be used with this
-    # actuator. If NONE, PyMoDAQ will use the default ui type (see preferences).
-    has_encoder = True  # tell PyMoDAQ if this actuator is able to set an absolute position and read the controller
-    # value. If False, you should consider having ui_type = UiType.RELATIVE
-
-    params = [{"wavelength" : 532, "tau" : 1, "Grating" : "G300"}   # TODO for your custom plugin: elements to be added here as dicts
+    params = [{'title' : 'Tau', 'name' : 'tau', 'type' : 'int', 'value' : 200, 'suffix' : 'ms'},
+              {'title': 'Reseau', 'name': 'grating', 'type': list, 'limits': Spectrometer.gratings, 'value': Spectrometer.gratings[0]}
                 ] + comon_parameters_fun(axis_names=_axis_names)
 
     def ini_attributes(self):
         self.controller: Spectrometer = None
-
-        #TODO declare here attributes you want/need to init with a default value
         pass
 
     def ini_stage(self, controller=None):
@@ -118,9 +71,8 @@ class DAQ_Move_Monochromator(DAQ_Move_base):
         -------
         bool: if True, PyMoDAQ considers the target value has been reached
         """
-        if abs(self.controller.get_wavelength() - self.target_value) <= self._epsilons:
-            return True
-        else : return False
+        return True
+
 
     def move_abs(self, value: DataActuator):
         """ Move the actuator to the absolute target defined by value
@@ -136,7 +88,7 @@ class DAQ_Move_Monochromator(DAQ_Move_base):
         self.target_value = value
         value = self.set_position_with_scaling(value)  # apply scaling if the user specified one
 
-        self.controller.your_method_to_set_an_absolute_value(value.value(self.axis_unit))  # when writing your own plugin replace this line
+        self.controller.set_wavelength(value.value(self.axis_unit))  # when writing your own plugin replace this line
         self.emit_status(ThreadCommand('Update_Status', ['Some info you want to log']))
 
     def move_rel(self, value: DataActuator):
@@ -182,17 +134,12 @@ class DAQ_Move_Monochromator(DAQ_Move_base):
             A given parameter (within detector_settings) whose value has been changed by the user
         """
         ## TODO for your custom plugin
-        if param.name() == 'axis':
-            self.axis_unit = self.controller.your_method_to_get_correct_axis_unit()
-            # do this only if you can and if the units are not known beforehand, for instance
-            # if the motors connected to the controller are of different type (mm, µm, nm, , etc...)
-            # see BrushlessDCMotor from the thorlabs plugin for an exemple
+        if param.name() == 'tau':
+            #self.controller.tau = float(Q_(param.value(), param.suffix()).to('s'))
+            self.controller.tau = q_from_param(param).m_as('s')
 
-        elif param.name() == "wavelength":
-           self.controller.set_wavelength()
-        else:
-            pass
-
+        elif param.name() == 'grating':
+            self.controller.grating = param.value()
 
 if __name__ == '__main__':
     main(__file__)
